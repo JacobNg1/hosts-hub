@@ -34,13 +34,17 @@ export async function finishGithubLogin(request: Request): Promise<Response> {
   const state = url.searchParams.get("state");
   const cookie = (await cookies()).get(stateCookie)?.value;
   if (!code || !state || !cookie || cookie !== state) return new Response("OAuth state 无效", { status: 400 });
+  const redirectUri = new URL("/api/auth/github/callback", process.env.APP_URL || request.url).toString();
   const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify({ client_id: process.env.GITHUB_CLIENT_ID, client_secret: process.env.GITHUB_CLIENT_SECRET, code }),
+    body: JSON.stringify({ client_id: process.env.GITHUB_CLIENT_ID, client_secret: process.env.GITHUB_CLIENT_SECRET, code, redirect_uri: redirectUri }),
   });
   if (!tokenResponse.ok) return new Response("GitHub OAuth 交换失败", { status: 502 });
-  const token = (await tokenResponse.json()) as { access_token?: string };
-  if (!token.access_token) return new Response("GitHub OAuth 未返回令牌", { status: 502 });
+  const token = (await tokenResponse.json()) as { access_token?: string; error?: string; error_description?: string };
+  if (!token.access_token) {
+    console.error("github token exchange failed", token.error, token.error_description);
+    return new Response(`GitHub OAuth 未返回令牌${token.error ? `：${token.error}` : ""}`, { status: 502 });
+  }
   const userResponse = await fetch("https://api.github.com/user", { headers: { Authorization: `Bearer ${token.access_token}`, Accept: "application/vnd.github+json", "User-Agent": "hosts-hub" } });
   if (!userResponse.ok) return new Response("GitHub 用户验证失败", { status: 502 });
   const user = (await userResponse.json()) as { login?: string; id?: number; name?: string | null };
