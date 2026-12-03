@@ -1,11 +1,16 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import { query } from "./db";
 
 const sessionCookie = "hosts_hub_session";
 const stateCookie = "hosts_hub_oauth_state";
-const secret = () => new TextEncoder().encode(process.env.AUTH_SECRET || "development-only-auth-secret-change-me");
+const secret = () => {
+  const value = process.env.AUTH_SECRET;
+  if (!value && process.env.NODE_ENV === "production") throw new Error("AUTH_SECRET is required in production");
+  if (value && value.length < 32) throw new Error("AUTH_SECRET must contain at least 32 characters");
+  return new TextEncoder().encode(value || "development-only-auth-secret-change-me");
+};
 
 export type Actor = { kind: "admin" | "device"; id: string; login: string; scopes: string[] };
 
@@ -61,7 +66,7 @@ function hashToken(token: string): string { return createHash("sha256").update(t
 
 export async function createDeviceToken(label: string, scopes: string[], expiresAt: string | null): Promise<string> {
   const token = `hh_${randomBytes(32).toString("base64url")}`;
-  await query("insert into device_tokens(id, label, token_hash, scopes, expires_at) values ($1, $2, $3, $4, $5)", [crypto.randomUUID(), label, hashToken(token), scopes, expiresAt]);
+  await query("insert into device_tokens(id, label, token_hash, scopes, expires_at) values ($1, $2, $3, $4, $5)", [randomUUID(), label, hashToken(token), scopes, expiresAt]);
   return token;
 }
 

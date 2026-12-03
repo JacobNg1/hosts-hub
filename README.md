@@ -26,7 +26,7 @@ npm run db:migrate
 npm run dev
 ```
 
-GitHub OAuth 应将回调地址设置为 `http://localhost:3000/api/auth/github/callback`。生产环境把 `APP_URL` 改为 HTTPS 域名。R2 凭证只放 Vercel 服务端环境变量，不要放入浏览器变量或设备令牌。
+GitHub OAuth 应将回调地址设置为 `http://localhost:3000/api/auth/github/callback`。生产环境把 `APP_URL` 改为 HTTPS 域名，并使用至少 32 字符的随机 `AUTH_SECRET`。R2 凭证只放 Vercel 服务端环境变量，不要放入浏览器变量或设备令牌。
 
 ## API
 
