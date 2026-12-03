@@ -1,67 +1,97 @@
 # Hosts Hub
 
-Hosts Hub 是一份 hosts 的统一维护中心：网页管理 `main` 和草稿分支，API 向设备下发规范化文件，所有版本写入历史并自动备份到 Cloudflare R2。
+一份 hosts 的维护中心，支持上传、网页编辑、API 添加条目、私有下发、草稿发布、历史恢复和 R2 备份。代码独立于 linux-deploy，部署到 Vercel；主数据和权限保存在 Neon/Postgres。
 
-项目目录：`/data/network_storage/Projects/hosts-hub`
+## 维护方式
 
-## 能力
+- `main` 是正式版本；每个草稿只维护一份源文件，生成 Linux、Windows、macOS、BSD 四种下载。Windows 为 CRLF，其他为 LF，不额外添加机器专属主机名。
+- 上传仅载入编辑区，保存才生效。整理格式去除同一 IP/域名的重复映射，保留注释、空行和未知行；同名多 IP 不会擅自覆盖，会显示提示。
+- 保存、追加条目、合并、恢复均检查版本号。主数据和历史在同一 SQL 事务中写入。恢复创建新版本，旧记录保留。
+- 合并前并排展示 main 和草稿。main 在草稿建立后有更新时拒绝覆盖，需从最新 main 重新建立草稿并确认差异；初版不做自动三方合并。
+- 历史保留在数据库，页面显示最近 100 个版本。R2 为独立备份，按分支/版本/UUID 保存包含原始结构和四平台文本的 JSON 快照。
 
-- GitHub OAuth 网页登录，只有 `GITHUB_ALLOWED_LOGIN` 允许的账号可以管理。
-- 设备令牌支持 `read` / `write` 权限和过期时间；令牌只在创建时显示一次。
-- `main` 是发布分支，其他分支可编辑、比较和合并。
-- API 可以上传完整 hosts 文本，也可以追加结构化条目。
-- 自动生成 Linux、Windows、macOS、BSD 文件；Windows 使用 CRLF，其余使用 LF。
-- 每次保存生成 revision；配置 R2 后自动备份 JSON 快照和 hosts 文本。
-- 注释、空行和无法识别的自定义行会原样保留。
+## 本地运行
 
-## 本地启动
-
-需要 Node.js 20.9+。先创建 Neon Postgres 数据库：
+需要 Node.js 20.12+（部署建议 Node.js 22）。
 
 ```bash
+npm ci
 cp .env.example .env.local
-# 填写 DATABASE_URL、AUTH_SECRET、GitHub OAuth 和 R2 配置
-npm install
+# 在 .env.local 中填写 Neon 和 GitHub OAuth 配置
 npm run db:migrate
 npm run dev
 ```
 
-GitHub OAuth 应将回调地址设置为 `http://localhost:3000/api/auth/github/callback`。生产环境把 `APP_URL` 改为 HTTPS 域名，并使用至少 32 字符的随机 `AUTH_SECRET`。R2 凭证只放 Vercel 服务端环境变量，不要放入浏览器变量或设备令牌。
+迁移会读取 `.env.local`，也支持进程环境中的配置；重复执行不覆盖数据。普通运行必须有真实 Neon 数据库，不使用 Vercel 临时文件系统保存数据。
 
-## API
+配置说明：
 
-请求使用 `Authorization: Bearer hh_...`，设备令牌必须具备对应 scope。网页会话不需要手动传令牌。
+| 变量 | 用途 |
+| --- | --- |
+| `DATABASE_URL` | Neon Postgres 连接字符串，启用 TLS |
+| `AUTH_SECRET` | 至少 32 字符的随机会话签名密钥 |
+| `APP_URL` | 网站地址，本地为 `http://localhost:3000`，生产为 HTTPS 域名 |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 新建 GitHub OAuth App 后取得的客户端配置，与 gh 命令行登录不同 |
+| `GITHUB_ALLOWED_LOGIN` | 允许管理的 GitHub 账号，默认示例为 `GeneWang1226`；为空时禁止登录 |
+| `R2_ENDPOINT_URL` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET_NAME` | 可选的私有 R2 存储配置，只放服务端 |
+| `R2_BACKUP_PREFIX` | 对象前缀，默认 `hosts-hub`，不会覆盖旧脚本的 `hosts/main/hosts` |
+| `CRON_SECRET` | Vercel 自动重试接口的服务端鉴权值 |
+
+OAuth 回调地址：`https://你的域名/api/auth/github/callback`。本地测试可单独建立一个 OAuth App，回调为 `http://localhost:3000/api/auth/github/callback`。仅请求 GitHub 基本用户身份，不需要仓库写权限。
+
+## 权限和 API
+
+网页通过 GitHub 登录后管理。设备在页面创建独立的随机令牌，只显示一次；数据库仅保存 SHA-256 摘要。默认设备只读，可选择读写权限和有效期，撤销后立即失效。设备令牌没有管理分支和令牌的权限。
+
+所有 hosts 数据接口都需要会话或 `Authorization: Bearer hh_...`。令牌放 Header，不放 URL；不要使用 GitHub/Vercel 账户令牌代替设备令牌。下载返回 `Cache-Control: no-store`。
 
 ```text
-GET  /api/hosts?branch=main&platform=linux
-PUT  /api/hosts?branch=main&version=3       text/plain 或 {"document":[...]}
-POST /api/hosts/entries                    添加一条结构化记录
-GET  /api/branches
-POST /api/branches                          {"name":"lab","from":"main"}
-POST /api/branches/lab/merge                {"version":3}
-GET  /api/history?branch=main
-POST /api/device-tokens                     管理员创建设备令牌
-GET  /api/device-tokens                     管理员查看令牌元数据
-DELETE /api/device-tokens/:id               撤销设备令牌
-POST /api/history/:id/restore                恢复历史版本为新 revision
+GET    /api/hosts?branch=main&platform=linux      下载已保存的文本
+GET    /api/hosts?branch=main&format=json         获取文档及 version
+PUT    /api/hosts?branch=main&version=3           text/plain，或 {"document":[...]}
+POST   /api/hosts/entries                        {"branch":"main","version":3,"ip":"10.0.0.2","names":["nas"],"comment":"NAS"}
+POST   /api/hosts/normalize                      text/plain，预览整理结果，不写库
+GET    /api/branches
+POST   /api/branches                             {"name":"lab","from":"main"}，管理员
+POST   /api/branches/lab/merge                   {"version":3,"sourceVersion":1}，管理员
+GET    /api/history?branch=main
+POST   /api/history/:id/restore                  {"version":3}，追加恢复版本
+GET    /api/device-tokens                        管理员，仅令牌元数据
+POST   /api/device-tokens                        {"label":"laptop","scopes":["read"],"expiresAt":"2030-01-01T00:00:00Z"}
+DELETE /api/device-tokens/:id                    管理员
+POST   /api/backup                              {"revisionId":"..."}，管理员重试；{} 重试最多 10 条
+GET    /api/backup                              仅 CRON_SECRET 服务令牌
+GET    /api/health                              仅返回是否连通，无私有数据
 ```
 
-下载平台文件时使用 `platform=linux|windows|mac|bsd`。保存操作使用版本号做乐观并发校验，避免旧页面覆盖新内容。
+`platform` 支持 `linux|windows|mac|bsd`。文本上传限制 1 MiB；版本缺失返回 400，权限不足返回 403，版本冲突返回 409。未知文本行会保留，发布前请确认内容；系统不自动测试 DNS 或删除无法连接的地址。
 
-## Vercel 部署
+## R2 备份和故障恢复
 
-1. 将本目录导入 Vercel，Framework 选择 Next.js。
-2. 在 Vercel Marketplace 连接 Neon Postgres，并把连接字符串注入 `DATABASE_URL`。
-3. 设置 `AUTH_SECRET`、`APP_URL`、GitHub OAuth 变量和 `GITHUB_ALLOWED_LOGIN`。
-4. 设置 R2 的 `R2_ENDPOINT_URL`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_BUCKET_NAME`，可选 `R2_BACKUP_PREFIX`。
-5. 部署后运行一次 `npm run db:migrate`，再访问网页登录。
+每次保存先提交数据库历史，再尝试写入私有 R2。备份失败不会伪装成保存失败：返回已保存的版本及 `failed` 状态，网页可重试。未配置 R2 时显示“R2 未配置”，不能视为已备份。
 
-Vercel 项目只负责权限、网页、API 和数据库；`linux-deploy` 只需要增加 `--source=vercel` 的下载适配。不要把 R2 或 Blob 的读写密钥放在 `.env` 之外的仓库文件中。
+`vercel.json` 每天 03:00 UTC 安排一次最多 10 条的补备份，需要配置 `CRON_SECRET`。调度并非实时承诺；初版失败积压超过 10 条时可手动反复重试。参见 [Vercel Cron 管理](https://vercel.com/docs/cron-jobs/manage-cron-jobs)。
 
-## 检查
+网页“恢复”使用数据库中的历史；若整个数据库丢失，可从 R2 JSON 的 `document` 或 `exports` 取出文本重新上传。初版不提供整库一键灾难恢复，也不把设备令牌明文备份到 R2。
+
+## Vercel 配置顺序
+
+1. 将私有仓库 `GeneWang1226/hosts-hub` 导入 Vercel，Framework 选 Next.js，使用 Node.js 22。
+2. 在 Marketplace 连接 Neon，配置 `DATABASE_URL`。
+3. 配置随机 `AUTH_SECRET`、正式 `APP_URL`、独立 GitHub OAuth App 及允许账号。密钥使用服务端 Secret，不使用 `NEXT_PUBLIC_` 前缀。
+4. R2 桶保持私有，仅给这个项目提供该桶所需的对象读写权限；配置 R2 变量和 `CRON_SECRET`。
+5. 在本地对该 Neon 数据库运行 `npm run db:migrate`；部署后验证白名单登录、只读设备下载、保存/恢复和 R2 快照。
+
+Preview 使用独立测试数据库和密钥，不连生产数据。未配置凭据时页面可以展示登录入口，但不能管理真实 hosts。部署完成后再为 linux-deploy 接入下载适配，不在本项目安装用户机器的系统 hosts。
+
+## 验证
 
 ```bash
 npm run check
 npm test
+npx playwright install chromium
+npm run test:ui
 npm run build
 ```
+
+服务测试使用内存 PostgreSQL、假凭证和模拟 S3，覆盖迁移、事务回滚、并发版本、权限、撤销、过期、上传校验和备份失败。浏览器组件测试使用真实管理组件和模拟 API，覆盖编辑保存、冲突时保留文本、文件上传、设备令牌和手机布局；不代替真实 GitHub OAuth、Neon 与 R2 的上线联调。

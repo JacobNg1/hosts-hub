@@ -13,7 +13,7 @@ export async function backupRevision(revision: Revision): Promise<{ status: stri
   if (!s3) return { status: "disabled", key: null };
   const prefix = (process.env.R2_BACKUP_PREFIX || "hosts-hub").replace(/^\/+|\/+$/g, "");
   const key = `${prefix}/branches/${revision.branchName}/revisions/${revision.version}-${revision.id}.json`;
-  const body = JSON.stringify({ ...revision, hosts: serializeHosts(revision.document, "linux") });
-  await s3.send(new PutObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key, Body: body, ContentType: "application/json" }));
+  const body = JSON.stringify({ schemaVersion: 1, ...revision, hosts: serializeHosts(revision.document, "linux"), exports: Object.fromEntries((["linux", "windows", "mac", "bsd"] as const).map((platform) => [platform, serializeHosts(revision.document, platform)])) });
+  await s3.send(new PutObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key, Body: body, ContentType: "application/json" }), { abortSignal: AbortSignal.timeout(10000) });
   return { status: "backed_up", key };
 }

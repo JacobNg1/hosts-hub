@@ -9,6 +9,7 @@ export type Branch = {
   document: HostLine[];
   version: number;
   baseRevisionId: string | null;
+  baseMainVersion: number;
   createdBy: string;
   createdAt: string;
   updatedAt: string;

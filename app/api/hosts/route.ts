@@ -1,5 +1,5 @@
 import { parseHosts, serializeHosts } from "@/lib/hosts";
-import { failure, json } from "@/lib/http";
+import { failure, json, readJson, readText, versionOf } from "@/lib/http";
 import { requireActor, sameOrigin } from "@/lib/auth";
 import { commitAndBackup, getBranch } from "@/lib/repository";
 import type { HostLine, Platform } from "@/lib/types";
@@ -26,11 +26,11 @@ export async function PUT(request: Request) {
     const actor = await requireActor(request, "write");
     const url = new URL(request.url);
     const branchName = url.searchParams.get("branch") || "main";
-    const expectedVersion = Number(url.searchParams.get("version"));
+    const expectedVersion = versionOf(url.searchParams.get("version"));
     if (!Number.isInteger(expectedVersion) || expectedVersion < 0) return json({ error: "必须提供有效 version" }, { status: 400 });
     const contentType = request.headers.get("content-type") || "";
-    const body = contentType.includes("application/json") ? await request.json() as { document?: unknown } : await request.text();
-    const document = typeof body === "string" ? parseHosts(body) : body.document;
+    const body = contentType.includes("application/json") ? await readJson(request) as { document?: unknown } : await readText(request);
+    const document = typeof body === "string" ? parseHosts(body) : body?.document;
     if (!Array.isArray(document)) return json({ error: "document 必须是 hosts 文档数组或纯文本" }, { status: 400 });
     const revision = await commitAndBackup(branchName, document as HostLine[], "update", actor.login, expectedVersion);
     return json({ branch: branchName, version: revision.version, revisionId: revision.id, backupStatus: revision.backupStatus });

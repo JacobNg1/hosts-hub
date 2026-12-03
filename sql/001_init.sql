@@ -40,6 +40,8 @@ create table if not exists device_tokens (
 create index if not exists revisions_branch_created_idx on revisions(branch_name, created_at desc);
 create index if not exists device_tokens_hash_idx on device_tokens(token_hash);
 
+alter table branches add column if not exists base_main_version integer not null default 0;
+
 insert into branches(name, document, version, created_by)
 values ('main', '[]'::jsonb, 0, 'system')
 on conflict (name) do nothing;

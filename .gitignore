@@ -5,3 +5,6 @@ node_modules/
 *.log
 coverage/
 .vercel/
+*.tsbuildinfo
+playwright-report/
+test-results/
