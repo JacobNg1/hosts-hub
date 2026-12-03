@@ -11,6 +11,6 @@ export default async function Home() {
     const [branches, main] = await Promise.all([listBranches(), getBranch("main")]);
     return <Dashboard actor={session.login} initialBranches={branches} initialMain={main} />;
   } catch (error) {
-    return <main className="login-shell"><div className="login-card"><span className="eyebrow">DATABASE REQUIRED</span><h1>还差数据库配置</h1><p>{error instanceof Error ? error.message : "DATABASE_URL 未配置"}</p><p className="muted">复制 .env.example，配置 Neon 的 DATABASE_URL 后运行 npm run db:migrate。</p></div></main>;
+    return <main className="login-shell"><div className="login-card"><span className="eyebrow">DATABASE REQUIRED</span><h1>还差数据库配置</h1><p>{error instanceof Error ? error.message : "TURSO_DATABASE_URL 未配置"}</p><p className="muted">复制 .env.example，配置 Turso 的 TURSO_DATABASE_URL 后运行 npm run db:migrate。</p></div></main>;
   }
 }

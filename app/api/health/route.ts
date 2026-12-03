@@ -1,6 +1,8 @@
 import { json } from "@/lib/http";
 import { query } from "@/lib/db";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     await query("select 1");

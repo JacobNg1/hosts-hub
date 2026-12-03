@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test, mock } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
 for (const key of Object.keys(process.env)) if (/^(R2_|AWS_|GITHUB_CLIENT|CRON_SECRET$)/.test(key)) delete process.env[key];
-process.env.DATABASE_URL = "postgresql://test:test@localhost/test";
+process.env.TURSO_DATABASE_URL = ":memory:";
+delete process.env.TURSO_AUTH_TOKEN;
 process.env.AUTH_SECRET = "test-only-secret-32-characters-long-for-hosts-hub";
 process.env.GITHUB_ALLOWED_LOGIN = "GeneWang1226";
 const { sql } = await import("../lib/db");
-const db = new PGlite();
-sql!.query = (async (statement: string, params: unknown[] = []) => (await db.query(statement, params)).rows) as NonNullable<typeof sql>["query"];
+const db = sql!;
+const { runMigrations } = await import("../lib/migrate");
 const repo = await import("../lib/repository");
 const { parseHosts } = await import("../lib/hosts");
 const auth = await import("../lib/auth");
@@ -16,18 +16,18 @@ const hostsApi = await import("../app/api/hosts/route");
 const entryApi = await import("../app/api/hosts/entries/route");
 const backupApi = await import("../app/api/backup/route");
 const migration = await readFile(new URL("../sql/001_init.sql", import.meta.url), "utf8");
-await db.exec(migration); await db.exec(migration);
+await runMigrations(db, migration); await runMigrations(db, migration);
 const hasStatus = (code: number) => (error: unknown) => error instanceof Response && error.status === code;
 
 await test("saving history is atomic and rejects stale updates", async () => {
   const first = await repo.commitAndBackup("main", parseHosts("127.0.0.1 localhost"), "test", "tester", 0);
   assert.equal(first.version, 1); assert.equal(first.backupStatus, "disabled");
   await assert.rejects(repo.commitBranch("main", [], "stale", "tester", 0), hasStatus(409));
-  await db.exec("create function deny_revision() returns trigger language plpgsql as $$ begin raise exception 'simulated failure'; end $$; create trigger fail_revision before insert on revisions for each row execute function deny_revision();");
+  await db.executeMultiple("create trigger fail_revision before insert on revisions begin select raise(abort, 'simulated failure'); end;");
   await assert.rejects(repo.commitBranch("main", [], "failure", "tester", 1));
   assert.equal((await repo.getBranch("main"))?.version, 1);
   assert.equal((await repo.listRevisions("main")).length, 1);
-  await db.exec("drop trigger fail_revision on revisions;");
+  await db.execute("drop trigger fail_revision");
 });
 await test("draft merge refuses overwriting newer main and uses previewed source", async () => {
   const draft = await repo.createBranch("lab", "main", "tester");
@@ -54,7 +54,7 @@ await test("device tokens enforce scopes, expiration, revoke and one-time disclo
   await assert.rejects(auth.requireActor(request), hasStatus(401));
   await assert.rejects(auth.createDeviceToken("expired", ["read"], "2000-01-01"), hasStatus(400));
   const expired = await auth.createDeviceToken("temporary", ["read"], null);
-  await db.exec("update device_tokens set expires_at = '2000-01-01' where label = 'temporary'");
+  await db.execute("update device_tokens set expires_at = '2000-01-01T00:00:00.000Z' where label = 'temporary'");
   await assert.rejects(auth.requireActor(new Request(request.url, { headers: { Authorization: `Bearer ${expired}` } })), hasStatus(401));
 });
 await test("API requires version and bounds document size; append preserves existing content", async () => {

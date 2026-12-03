@@ -66,32 +66,41 @@ export async function getSession(): Promise<Actor | null> {
 
 function hashToken(token: string): string { return createHash("sha256").update(token).digest("hex"); }
 
+function parseScopes(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string");
+  if (typeof value !== "string") return [];
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+  } catch { return []; }
+}
+
 export async function createDeviceToken(label: string, scopes: string[], expiresAt: string | null): Promise<string> {
   if (!label.trim() || label.length > 100 || !scopes.length || scopes.some((scope) => !["read", "write"].includes(scope))) throw new Response("设备名称或权限无效", { status: 400 });
   if (expiresAt && (!Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now())) throw new Response("过期时间必须在未来", { status: 400 });
   const token = `hh_${randomBytes(32).toString("base64url")}`;
-  await query("insert into device_tokens(id, label, token_hash, scopes, expires_at) values ($1, $2, $3, $4, $5)", [randomUUID(), label, hashToken(token), scopes, expiresAt]);
+  await query("insert into device_tokens(id, label, token_hash, scopes, expires_at) values (?, ?, ?, ?, ?)", [randomUUID(), label, hashToken(token), JSON.stringify(scopes), expiresAt]);
   return token;
 }
 
 export async function listDeviceTokens(): Promise<{ id: string; label: string; scopes: string[]; expiresAt: string | null; lastUsedAt: string | null; createdAt: string }[]> {
-  const rows = await query<{ id: string; label: string; scopes: string[]; expires_at: Date | string | null; last_used_at: Date | string | null; created_at: Date | string }>("select id, label, scopes, expires_at, last_used_at, created_at from device_tokens order by created_at desc", []);
-  return rows.map((row) => ({ id: row.id, label: row.label, scopes: row.scopes, expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null, lastUsedAt: row.last_used_at ? new Date(row.last_used_at).toISOString() : null, createdAt: new Date(row.created_at).toISOString() }));
+  const rows = await query<{ id: string; label: string; scopes: string; expires_at: string | null; last_used_at: string | null; created_at: string }>("select id, label, scopes, expires_at, last_used_at, created_at from device_tokens order by created_at desc", []);
+  return rows.map((row) => ({ id: row.id, label: row.label, scopes: parseScopes(row.scopes), expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null, lastUsedAt: row.last_used_at ? new Date(row.last_used_at).toISOString() : null, createdAt: new Date(row.created_at).toISOString() }));
 }
 
 export async function revokeDeviceToken(id: string): Promise<void> {
-  await query("delete from device_tokens where id = $1", [id]);
+  await query("delete from device_tokens where id = ?", [id]);
 }
 
 export async function getDeviceActor(request: Request): Promise<Actor | null> {
   const header = request.headers.get("authorization") || "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token) return null;
-  const rows = await query<{ id: string; label: string; scopes: string[]; expires_at: Date | string | null }>("select id, label, scopes, expires_at from device_tokens where token_hash = $1", [hashToken(token)]);
+  const rows = await query<{ id: string; label: string; scopes: string; expires_at: string | null }>("select id, label, scopes, expires_at from device_tokens where token_hash = ?", [hashToken(token)]);
   const row = rows[0];
   if (!row || (row.expires_at && new Date(row.expires_at).getTime() <= Date.now())) return null;
-  await query("update device_tokens set last_used_at = now() where id = $1", [row.id]);
-  return { kind: "device", id: row.id, login: row.label, scopes: row.scopes || [] };
+  await query("update device_tokens set last_used_at = ? where id = ?", [new Date().toISOString(), row.id]);
+  return { kind: "device", id: row.id, login: row.label, scopes: parseScopes(row.scopes) };
 }
 
 export async function requireActor(request: Request, scope: "read" | "write" | "admin" = "read"): Promise<Actor> {

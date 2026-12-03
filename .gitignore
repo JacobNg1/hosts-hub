@@ -8,3 +8,8 @@ coverage/
 *.tsbuildinfo
 playwright-report/
 test-results/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+.turso/

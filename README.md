@@ -1,6 +1,6 @@
 # Hosts Hub
 
-一份 hosts 的维护中心，支持上传、网页编辑、API 添加条目、私有下发、草稿发布、历史恢复和 R2 备份。代码独立于 linux-deploy，部署到 Vercel；主数据和权限保存在 Neon/Postgres。
+一份 hosts 的维护中心，支持上传、网页编辑、API 添加条目、私有下发、草稿发布、历史恢复和 R2 备份。代码独立于 linux-deploy，部署到 Vercel；主数据和权限保存在 Turso/libSQL（SQLite）。
 
 ## 维护方式
 
@@ -17,18 +17,19 @@
 ```bash
 npm ci
 cp .env.example .env.local
-# 在 .env.local 中填写 Neon 和 GitHub OAuth 配置
+# 在 .env.local 中填写 Turso 和 GitHub OAuth 配置
 npm run db:migrate
 npm run dev
 ```
 
-迁移会读取 `.env.local`，也支持进程环境中的配置；重复执行不覆盖数据。普通运行必须有真实 Neon 数据库，不使用 Vercel 临时文件系统保存数据。
+迁移会读取 `.env.local`，也支持进程环境中的配置；重复执行不覆盖数据。本地开发可用 `TURSO_DATABASE_URL=file:./local.db`；生产必须有真实的 Turso 数据库，不使用 Vercel 临时文件系统保存数据。
 
 配置说明：
 
 | 变量 | 用途 |
 | --- | --- |
-| `DATABASE_URL` | Neon Postgres 连接字符串，启用 TLS |
+| `TURSO_DATABASE_URL` | Turso 数据库地址，本地为 `file:./local.db`，生产为 `libsql://...` |
+| `TURSO_AUTH_TOKEN` | Turso 数据库令牌，本地文件数据库不需要 |
 | `AUTH_SECRET` | 至少 32 字符的随机会话签名密钥 |
 | `APP_URL` | 网站地址，本地为 `http://localhost:3000`，生产为 HTTPS 域名 |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 新建 GitHub OAuth App 后取得的客户端配置，与 gh 命令行登录不同 |
@@ -77,10 +78,10 @@ GET    /api/health                              仅返回是否连通，无私�
 ## Vercel 配置顺序
 
 1. 将私有仓库 `GeneWang1226/hosts-hub` 导入 Vercel，Framework 选 Next.js，使用 Node.js 22。
-2. 在 Marketplace 连接 Neon，配置 `DATABASE_URL`。
+2. 在 Marketplace 连接 Turso，确认 `TURSO_DATABASE_URL` 和 `TURSO_AUTH_TOKEN` 已注入。
 3. 配置随机 `AUTH_SECRET`、正式 `APP_URL`、独立 GitHub OAuth App 及允许账号。密钥使用服务端 Secret，不使用 `NEXT_PUBLIC_` 前缀。
 4. R2 桶保持私有，仅给这个项目提供该桶所需的对象读写权限；配置 R2 变量和 `CRON_SECRET`。
-5. 在本地对该 Neon 数据库运行 `npm run db:migrate`；部署后验证白名单登录、只读设备下载、保存/恢复和 R2 快照。
+5. 在本地对该 Turso 数据库运行 `npm run db:migrate`；部署后验证白名单登录、只读设备下载、保存/恢复和 R2 快照。
 
 Preview 使用独立测试数据库和密钥，不连生产数据。未配置凭据时页面可以展示登录入口，但不能管理真实 hosts。部署完成后再为 linux-deploy 接入下载适配，不在本项目安装用户机器的系统 hosts。
 
@@ -94,4 +95,4 @@ npm run test:ui
 npm run build
 ```
 
-服务测试使用内存 PostgreSQL、假凭证和模拟 S3，覆盖迁移、事务回滚、并发版本、权限、撤销、过期、上传校验和备份失败。浏览器组件测试使用真实管理组件和模拟 API，覆盖编辑保存、冲突时保留文本、文件上传、设备令牌和手机布局；不代替真实 GitHub OAuth、Neon 与 R2 的上线联调。
+服务测试使用内存 SQLite/libSQL、假凭证和模拟 S3，覆盖迁移、事务回滚、并发版本、权限、撤销、过期、上传校验和备份失败。浏览器组件测试使用真实管理组件和模拟 API，覆盖编辑保存、冲突时保留文本、文件上传、设备令牌和手机布局；不代替真实 GitHub OAuth、Turso 与 R2 的上线联调。

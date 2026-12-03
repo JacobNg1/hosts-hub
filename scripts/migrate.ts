@@ -1,13 +1,13 @@
 import { readFile } from "node:fs/promises";
-import { neon } from "@neondatabase/serverless";
+import { createClient } from "@libsql/client";
+import { runMigrations } from "../lib/migrate";
 
 try { process.loadEnvFile(".env.local"); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-const url = process.env.DATABASE_URL;
-if (!url) throw new Error("DATABASE_URL is required");
+const url = process.env.TURSO_DATABASE_URL;
+if (!url) throw new Error("TURSO_DATABASE_URL is required");
 
-const sql = neon(url);
+const client = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
 const migration = await readFile(new URL("../sql/001_init.sql", import.meta.url), "utf8");
-for (const statement of migration.split(/;\s*(?=(?:create|alter|insert|do)\b)/i).map((item) => item.trim()).filter(Boolean)) {
-  await sql.query(statement);
-}
+await runMigrations(client, migration);
+client.close();
 console.log("Hosts Hub database migration complete");
