@@ -2,7 +2,7 @@
 
 生产地址：`https://hosts.g-tech.cc.cd`
 
-所有响应默认 `Cache-Control: no-store`，唯一例外是 `/api/public/hosts`（key 放在查询串时允许 CDN 缓存 60 秒，见下文）。时间字段统一为 ISO 8601 UTC 字符串（如 `2026-12-03T20:34:47.823Z`）。
+所有响应默认 `Cache-Control: no-store`，唯一例外是 `/api/public/hosts`（key 放在查询串时允许 CDN 缓存 30 秒，见下文）。时间字段统一为 ISO 8601 UTC 字符串（如 `2026-12-03T20:34:47.823Z`）。
 
 ## 认证方式
 
