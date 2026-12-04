@@ -13,6 +13,14 @@ const secret = () => {
 
 export type Actor = { kind: "admin" | "device"; id: string; login: string; scopes: string[] };
 
+function requestOrigin(request: Request): string {
+  return new URL(request.url).origin;
+}
+
+function callbackUrl(request: Request): string {
+  return new URL("/api/auth/github/callback", requestOrigin(request)).toString();
+}
+
 export async function startGithubLogin(request: Request): Promise<Response> {
   const clientId = process.env.GITHUB_CLIENT_ID;
   if (!clientId || !process.env.GITHUB_CLIENT_SECRET || !process.env.GITHUB_ALLOWED_LOGIN?.trim()) return new Response("GitHub OAuth 尚未配置", { status: 503 });
@@ -20,7 +28,7 @@ export async function startGithubLogin(request: Request): Promise<Response> {
   const state = randomBytes(24).toString("base64url");
   const url = new URL("https://github.com/login/oauth/authorize");
   url.searchParams.set("client_id", clientId);
-  url.searchParams.set("redirect_uri", new URL("/api/auth/github/callback", process.env.APP_URL || request.url).toString());
+  url.searchParams.set("redirect_uri", callbackUrl(request));
   url.searchParams.set("scope", "read:user");
   url.searchParams.set("state", state);
   const response = new Response(null, { status: 302, headers: { Location: url.toString(), "Cache-Control": "no-store" } });
@@ -34,7 +42,7 @@ export async function finishGithubLogin(request: Request): Promise<Response> {
   const state = url.searchParams.get("state");
   const cookie = (await cookies()).get(stateCookie)?.value;
   if (!code || !state || !cookie || cookie !== state) return new Response("OAuth state 无效", { status: 400 });
-  const redirectUri = new URL("/api/auth/github/callback", process.env.APP_URL || request.url).toString();
+  const redirectUri = callbackUrl(request);
   const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify({ client_id: process.env.GITHUB_CLIENT_ID, client_secret: process.env.GITHUB_CLIENT_SECRET, code, redirect_uri: redirectUri }),
@@ -118,5 +126,9 @@ export async function requireActor(request: Request, scope: "read" | "write" | "
 export function sameOrigin(request: Request): void {
   if (request.headers.get("authorization")) return;
   const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(process.env.APP_URL || request.url).origin) throw new Response("来源校验失败", { status: 403 });
+  const allowed = new Set([requestOrigin(request)]);
+  if (process.env.APP_URL) {
+    try { allowed.add(new URL(process.env.APP_URL).origin); } catch { /* ignore malformed APP_URL */ }
+  }
+  if (!origin || !allowed.has(origin)) throw new Response("来源校验失败", { status: 403 });
 }
