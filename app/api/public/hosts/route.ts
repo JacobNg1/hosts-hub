@@ -14,17 +14,25 @@ export async function GET(request: Request) {
     if (!key || !(await verifyApiKey(key))) return json({ error: "需要有效 key" }, { status: 401 });
     const platform = (url.searchParams.get("platform") || "linux") as Platform;
     if (!platforms.has(platform)) return json({ error: "platform 无效" }, { status: 400 });
-    const branch = await getBranch("main");
+    const branchName = url.searchParams.get("branch") || "main";
+    const branch = await getBranch(branchName);
     if (!branch) return json({ error: "分支不存在" }, { status: 404 });
-    return new Response(serializeHosts(branch.document, platform), {
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "no-store",
-        "X-Hosts-Version": String(branch.version),
-        "X-Hosts-Updated-At": branch.updatedAt,
-        "X-Hosts-Server-Time": new Date().toISOString(),
-        "Last-Modified": new Date(branch.updatedAt).toUTCString(),
-      },
-    });
+
+    const updated = new Date(branch.updatedAt);
+    const headers = {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Hosts-Branch": branch.name,
+      "X-Hosts-Version": String(branch.version),
+      "X-Hosts-Updated-At": updated.toISOString(),
+      "X-Hosts-Server-Time": new Date().toISOString(),
+      "Last-Modified": updated.toUTCString(),
+    };
+
+    const since = Date.parse(request.headers.get("if-modified-since") || "");
+    if (Number.isFinite(since) && Math.floor(updated.getTime() / 1000) <= Math.floor(since / 1000)) {
+      return new Response(null, { status: 304, headers });
+    }
+    return new Response(serializeHosts(branch.document, platform), { headers });
   } catch (error) { return failure(error); }
 }

@@ -22,6 +22,7 @@ export default function Dashboard({ actor, initialBranches, initialMain }: { act
   const [document, setDocument] = useState(textOf(initialMain?.document || []));
   const [savedText, setSavedText] = useState(document);
   const [version, setVersion] = useState(initialMain?.version || 0);
+  const [updatedAt, setUpdatedAt] = useState(initialMain?.updatedAt || "");
   const [history, setHistory] = useState<Revision[]>([]);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,7 +49,7 @@ export default function Dashboard({ actor, initialBranches, initialMain }: { act
       api(`/api/history?branch=${encodeURIComponent(name)}`), api("/api/branches"),
     ]);
     const text = textOf(hosts.document);
-    setBranchName(name); setDocument(text); setSavedText(text); setVersion(hosts.version);
+    setBranchName(name); setDocument(text); setSavedText(text); setVersion(hosts.version); setUpdatedAt(hosts.updatedAt || "");
     setHistory(revisions.revisions); setBranches(all.branches); setMergePreview(null);
   }
   useEffect(() => {
@@ -125,8 +126,9 @@ export default function Dashboard({ actor, initialBranches, initialMain }: { act
         <div className="new-branch"><input aria-label="新分支名" value={newBranch} onChange={(event) => setNewBranch(event.target.value)} placeholder="新分支名"/><button className="button" onClick={() => run(createBranch)}>创建</button></div>
         <div className="side-title spaced">下载已保存版本</div>
         {["linux", "windows", "mac", "bsd"].map((platform) => <a className="download-link" key={platform} href={`/api/hosts?branch=${encodeURIComponent(branchName)}&platform=${platform}`}>{({ linux: "Linux", windows: "Windows", mac: "macOS", bsd: "BSD" } as Record<string, string>)[platform]} hosts</a>)}
+        <a className="download-link" href={`/api/export/windows?branch=${encodeURIComponent(branchName)}`}>Windows 一键脚本（.bat）</a>
       </aside>
-      <section className="content"><div className="content-head"><div><span className="eyebrow">{branchName === "main" ? "PUBLISHED" : "DRAFT"}</span><h2>{branchName}{dirty && <small> · 未保存</small>}</h2></div><div className="actions"><label className="button upload">上传 hosts<input type="file" hidden onChange={(event) => run(() => upload(event))}/></label><button className="button" onClick={() => run(normalize)}>整理格式</button><button className="button primary" onClick={() => run(save)}>保存并备份</button>{branchName !== "main" && <button className="button" onClick={() => run(previewMerge)}>比较并合并</button>}</div></div>
+      <section className="content"><div className="content-head"><div><span className="eyebrow">{branchName === "main" ? "PUBLISHED" : "DRAFT"}</span><h2>{branchName}{dirty && <small> · 未保存</small>}</h2><small className="muted">{updatedAt ? `更新于 ${new Date(updatedAt).toLocaleString()}` : "尚未保存"}</small></div><div className="actions"><label className="button upload">上传 hosts<input type="file" hidden onChange={(event) => run(() => upload(event))}/></label><button className="button" onClick={() => run(normalize)}>整理格式</button><button className="button primary" onClick={() => run(save)}>保存并备份</button>{branchName !== "main" && <button className="button" onClick={() => run(previewMerge)}>比较并合并</button>}</div></div>
         <div className="status" role="status">{busy ? "正在处理…" : status || "main 为正式版本。草稿需比较确认后发布；每次保存会记录历史。"}</div>
         <div className="editor-grid"><div className="panel"><div className="panel-head"><h3>原始文件</h3><span>v{version}</span></div><textarea aria-label="hosts 编辑器" className="editor" value={document} onChange={(event) => { setDocument(event.target.value); setMergePreview(null); }} spellCheck={false}/></div>
           <div className="panel"><div className="panel-head"><h3>条目预览</h3><span>{rows.length} 行</span></div><div className="entry-list">{rows.map((line, index) => <div className="entry-row" key={index}><code>{line.split(/\s+/)[0]}</code><span>{line.trim().split(/\s+/).slice(1).join(" ")}</span></div>)}{!rows.length && <p className="muted">上传文件或添加条目开始维护。</p>}</div>

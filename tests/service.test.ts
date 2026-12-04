@@ -150,4 +150,49 @@ await test("scheduled sync honours window, weekdays and interval", async () => {
   assert.equal((await sync.runScheduledSync()).skipped, "already-ran");
   mocked.mock.restore();
 });
+await test("hosts API exposes the last modified time and public API answers 304", async () => {
+  const token = await auth.createDeviceToken("time-reader", ["read"], null);
+  const headers = { Authorization: `Bearer ${token}` };
+  const branch = (await repo.getBranch("main"))!;
+
+  const json = await (await hostsApi.GET(new Request("https://example.test/api/hosts?format=json", { headers }))).json() as { updatedAt: string };
+  assert.equal(json.updatedAt, branch.updatedAt);
+
+  const text = await hostsApi.GET(new Request("https://example.test/api/hosts", { headers }));
+  assert.equal(text.headers.get("x-hosts-updated-at"), branch.updatedAt);
+  assert.ok(text.headers.get("last-modified"));
+
+  const publicApi = await import("../app/api/public/hosts/route");
+  const fresh = await publicApi.GET(new Request("https://example.test/api/public/hosts?key=custom-key-1234567890"));
+  assert.equal(fresh.status, 200);
+  assert.equal(fresh.headers.get("x-hosts-branch"), "main");
+
+  const notModified = await publicApi.GET(new Request("https://example.test/api/public/hosts?key=custom-key-1234567890", { headers: { "If-Modified-Since": fresh.headers.get("last-modified")! } }));
+  assert.equal(notModified.status, 304);
+  assert.equal(await notModified.text(), "");
+
+  const stale = new Date(Date.parse(branch.updatedAt) - 60_000).toUTCString();
+  assert.equal((await publicApi.GET(new Request("https://example.test/api/public/hosts?key=custom-key-1234567890", { headers: { "If-Modified-Since": stale } }))).status, 200);
+  assert.equal((await publicApi.GET(new Request("https://example.test/api/public/hosts?key=custom-key-1234567890&branch=lab"))).status, 200);
+});
+await test("Windows script pulls the selected branch and applies it", async () => {
+  const { buildApplyScript } = await import("../lib/windows-script");
+  const script = buildApplyScript({ origin: "https://hosts.example.com", branch: "lab" });
+  assert.match(script, /set "branch=lab"/);
+  assert.match(script, /https:\/\/hosts\.example\.com\/api\/public\/hosts\?branch=lab&platform=windows/);
+  assert.match(script, /mklink/);
+  assert.match(script, /ipconfig \/flushdns/);
+  assert.match(script, /If-Modified-Since/);
+  assert.equal(script.includes("\r\n"), true);
+  assert.equal(/r2|cloudflare|upload/i.test(script), false);
+  assert.notEqual(script.charCodeAt(0), 0xfeff);
+
+  const token = await auth.createDeviceToken("script-reader", ["read"], null);
+  const route = await import("../app/api/export/windows/route");
+  const response = await route.GET(new Request("https://example.test/api/export/windows?branch=lab", { headers: { Authorization: `Bearer ${token}` } }));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-disposition") || "", /apply-hosts\.bat/);
+  assert.match(await response.text(), /branch=lab/);
+  assert.equal((await route.GET(new Request("https://example.test/api/export/windows?branch=missing", { headers: { Authorization: `Bearer ${token}` } }))).status, 404);
+});
 await db.close();

@@ -15,8 +15,8 @@ export async function GET(request: Request) {
     if (!platforms.has(platform)) return json({ error: "platform 无效" }, { status: 400 });
     const branch = await getBranch(branchName);
     if (!branch) return json({ error: "分支不存在" }, { status: 404 });
-    if (url.searchParams.get("format") === "json") return json({ branch: branch.name, version: branch.version, document: branch.document });
-    return new Response(serializeHosts(branch.document, platform), { headers: { "Content-Type": "text/plain; charset=utf-8", "Content-Disposition": `attachment; filename=hosts-${branch.name}-${platform}`, "Cache-Control": "no-store", "X-Hosts-Version": String(branch.version) } });
+    if (url.searchParams.get("format") === "json") return json({ branch: branch.name, version: branch.version, updatedAt: branch.updatedAt, document: branch.document });
+    return new Response(serializeHosts(branch.document, platform), { headers: { "Content-Type": "text/plain; charset=utf-8", "Content-Disposition": `attachment; filename=hosts-${branch.name}-${platform}`, "Cache-Control": "no-store", "X-Hosts-Version": String(branch.version), "X-Hosts-Updated-At": branch.updatedAt, "Last-Modified": new Date(branch.updatedAt).toUTCString() } });
   } catch (error) { return failure(error); }
 }
 
