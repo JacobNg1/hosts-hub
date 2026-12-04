@@ -1,6 +1,6 @@
 # Hosts Hub
 
-一份 hosts 的维护中心，支持上传、网页编辑、API 添加条目、私有下发、草稿发布、历史恢复和 R2 备份。代码独立于 linux-deploy，部署到 Vercel；主数据和权限保存在 Turso/libSQL（SQLite）。
+一份 hosts 的维护中心，支持上传、网页编辑、API 添加条目、私有下发、草稿发布、历史恢复和 R2 备份。R2 与定时备份可在网页配置，并提供带 key 的公开读取接口。代码独立于 linux-deploy，部署到 Vercel；主数据和权限保存在 Turso/libSQL（SQLite）。
 
 ## 维护方式
 
@@ -9,6 +9,7 @@
 - 保存、追加条目、合并、恢复均检查版本号。主数据和历史在同一 SQL 事务中写入。恢复创建新版本，旧记录保留。
 - 合并前并排展示 main 和草稿。main 在草稿建立后有更新时拒绝覆盖，需从最新 main 重新建立草稿并确认差异；初版不做自动三方合并。
 - 历史保留在数据库，页面显示最近 100 个版本。R2 为独立备份，按分支/版本/UUID 保存包含原始结构和四平台文本的 JSON 快照。
+- R2 配置和同步周期保存在数据库，Secret 使用 `AUTH_SECRET` 派生的密钥加密。定时任务把当前 `main` 写成快照，不改变版本历史。
 
 ## 本地运行
 
@@ -33,10 +34,10 @@ npm run dev
 | `AUTH_SECRET` | 至少 32 字符的随机会话签名密钥 |
 | `APP_URL` | 网站地址，本地为 `http://localhost:3000`，生产为 HTTPS 域名 |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 新建 GitHub OAuth App 后取得的客户端配置，与 gh 命令行登录不同 |
-| `GITHUB_ALLOWED_LOGIN` | 允许管理的 GitHub 账号，默认示例为 `GeneWang1226`；为空时禁止登录 |
-| `R2_ENDPOINT_URL` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET_NAME` | 可选的私有 R2 存储配置，只放服务端 |
-| `R2_BACKUP_PREFIX` | 对象前缀，默认 `hosts-hub`，不会覆盖旧脚本的 `hosts/main/hosts` |
-| `CRON_SECRET` | Vercel 自动重试接口的服务端鉴权值 |
+| `GITHUB_ALLOWED_LOGIN` | 允许管理的 GitHub 账号，多个用逗号分隔；为空时禁止登录 |
+| `R2_ENDPOINT_URL` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET_NAME` | 可选的初始 R2 配置；网页保存后优先使用数据库中的配置 |
+| `R2_BACKUP_PREFIX` | 环境变量模式下的对象前缀，默认 `hosts-hub` |
+| `CRON_SECRET` | `/api/backup`、`/api/sync` 与 Vercel Cron 的服务端鉴权值 |
 
 OAuth 回调地址：`https://你的域名/api/auth/github/callback`。本地测试可单独建立一个 OAuth App，回调为 `http://localhost:3000/api/auth/github/callback`。仅请求 GitHub 基本用户身份，不需要仓库写权限。
 
@@ -62,6 +63,12 @@ POST   /api/device-tokens                        {"label":"laptop","scopes":["re
 DELETE /api/device-tokens/:id                    管理员
 POST   /api/backup                              {"revisionId":"..."}，管理员重试；{} 重试最多 10 条
 GET    /api/backup                              仅 CRON_SECRET 服务令牌
+GET    /api/settings                            管理员，读取 R2/周期/API key 状态
+PUT    /api/settings                            {"r2":{...}} 或 {"schedule":{...}}，管理员
+POST   /api/settings                            {"action":"rotate-api-key","key":"可选"}，管理员
+POST   /api/sync                                管理员，立即同步一次
+GET    /api/sync                                仅 CRON_SECRET，按周期判断后执行
+GET    /api/public/hosts?key=...&platform=linux  公开读取，返回文本与时间戳响应头
 GET    /api/health                              仅返回是否连通，无私有数据
 ```
 
@@ -75,13 +82,41 @@ GET    /api/health                              仅返回是否连通，无私�
 
 网页“恢复”使用数据库中的历史；若整个数据库丢失，可从 R2 JSON 的 `document` 或 `exports` 取出文本重新上传。初版不提供整库一键灾难恢复，也不把设备令牌明文备份到 R2。
 
+## R2 配置、定时同步与公开 API
+
+网页底部的“R2 与定时同步”面板可以：
+
+- 保存 R2 Endpoint、Access Key、Secret、Bucket 和前缀。Secret 加密后入库，留空表示沿用已保存值；保存后数据库配置优先于环境变量。
+- 设置同步开始时间和间隔（0.5、1、2、4、6、12 小时）。开始时间之后，距上次成功同步超过间隔时执行一次 `main` 快照。
+- 生成或自定义公开读取 key，只显示一次，数据库只保存 SHA-256 摘要。
+
+Vercel Hobby 计划的 Cron 只能每天执行一次，因此 `vercel.json` 只保留每日兜底；更细的周期由 `.github/workflows/sync.yml` 每 30 分钟调用一次 `/api/sync`。需要在 GitHub 仓库 Secrets 中配置与 Vercel 相同的 `CRON_SECRET`。
+
+公开读取：
+
+```bash
+curl -H "Authorization: Bearer <key>" https://hosts-hub.vercel.app/api/public/hosts
+curl "https://hosts-hub.vercel.app/api/public/hosts?key=<key>&platform=windows"
+```
+
+响应为纯文本，响应头包含：
+
+| 响应头 | 含义 |
+| --- | --- |
+| `X-Hosts-Version` | main 当前版本号 |
+| `X-Hosts-Updated-At` | main 最后更新时间（ISO 8601） |
+| `X-Hosts-Server-Time` | 本次请求的服务器时间（ISO 8601） |
+
+key 也可以放在 `Authorization: Bearer` 中，避免出现在 URL 和访问日志里。
+
 ## Vercel 配置顺序
 
-1. 将私有仓库 `GeneWang1226/hosts-hub` 导入 Vercel，Framework 选 Next.js，使用 Node.js 22。
+1. 将私有仓库 `JacobNg1/hosts-hub` 导入 Vercel，Framework 选 Next.js，使用 Node.js 22。
 2. 在 Marketplace 连接 Turso，确认 `TURSO_DATABASE_URL` 和 `TURSO_AUTH_TOKEN` 已注入。
 3. 配置随机 `AUTH_SECRET`、正式 `APP_URL`、独立 GitHub OAuth App 及允许账号。密钥使用服务端 Secret，不使用 `NEXT_PUBLIC_` 前缀。
-4. R2 桶保持私有，仅给这个项目提供该桶所需的对象读写权限；配置 R2 变量和 `CRON_SECRET`。
-5. 在本地对该 Turso 数据库运行 `npm run db:migrate`；部署后验证白名单登录、只读设备下载、保存/恢复和 R2 快照。
+4. 配置 `CRON_SECRET`；R2 桶保持私有，可在网页“R2 与定时同步”中填写，也可继续用环境变量。
+5. 在 GitHub 仓库 Secrets 中配置同一个 `CRON_SECRET`，启用 `.github/workflows/sync.yml` 的 30 分钟调度。
+6. 在本地对该 Turso 数据库运行 `npm run db:migrate`；部署后验证白名单登录、只读设备下载、保存/恢复、R2 快照和公开读取 API。
 
 Preview 使用独立测试数据库和密钥，不连生产数据。未配置凭据时页面可以展示登录入口，但不能管理真实 hosts。部署完成后再为 linux-deploy 接入下载适配，不在本项目安装用户机器的系统 hosts。
 
@@ -95,4 +130,4 @@ npm run test:ui
 npm run build
 ```
 
-服务测试使用内存 SQLite/libSQL、假凭证和模拟 S3，覆盖迁移、事务回滚、并发版本、权限、撤销、过期、上传校验和备份失败。浏览器组件测试使用真实管理组件和模拟 API，覆盖编辑保存、冲突时保留文本、文件上传、设备令牌和手机布局；不代替真实 GitHub OAuth、Turso 与 R2 的上线联调。
+服务测试使用内存 SQLite/libSQL、假凭证和模拟 S3，覆盖迁移、事务回滚、并发版本、权限、撤销、过期、上传校验、备份失败、设置加密、公开 API 和同步周期。浏览器组件测试使用真实管理组件和模拟 API，覆盖编辑保存、冲突时保留文本、文件上传、设备令牌和手机布局；不代替真实 GitHub OAuth、Turso 与 R2 的上线联调。

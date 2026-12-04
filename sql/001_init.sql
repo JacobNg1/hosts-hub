@@ -32,6 +32,12 @@ create table if not exists device_tokens (
   created_at text not null default (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
+create table if not exists settings (
+  key text primary key,
+  value text not null,
+  updated_at text not null default (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
 create index if not exists revisions_branch_created_idx on revisions(branch_name, created_at desc);
 
 insert into branches(name, document, version, created_by)

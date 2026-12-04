@@ -1,0 +1,17 @@
+name: Scheduled backup
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger hosts-hub sync
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS -m 30 "https://hosts-hub.vercel.app/api/sync" \
+            -H "Authorization: Bearer ${CRON_SECRET}"

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Branch, HostLine, Revision } from "@/lib/types";
+import SettingsPanel from "./settings-panel";
 
 type Device = { id: string; label: string; scopes: string[]; expiresAt: string | null };
 const textOf = (document: HostLine[]) => document.map((line) => line.kind === "entry" ? `${line.ip}\t${line.names.join(" ")}${line.comment ? ` ${line.comment}` : ""}` : line.raw).join("\n").trimEnd() + "\n";
@@ -137,6 +138,7 @@ export default function Dashboard({ actor, initialBranches, initialMain }: { act
           {newToken && <div className="token-result"><strong>请立即保存，关闭后不再显示</strong><code>{newToken}</code><button className="button" onClick={() => setNewToken("")}>我已保存，隐藏令牌</button></div>}
           {devices.map((device) => <div className="history-row" key={device.id}><span>{device.label} · {device.scopes.join(" / ")}</span><span><small>{device.expiresAt ? new Date(device.expiresAt).toLocaleDateString() : "长期有效"}</small> <button className="link-button" onClick={() => run(() => revoke(device.id))}>撤销</button></span></div>)}
         </div>
+        <SettingsPanel />
       </section>
     </fieldset>
   </main>;

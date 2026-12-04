@@ -104,4 +104,42 @@ await test("cron refuses unauthenticated access and backup failures preserve rev
   assert.equal((await repo.saveBackup(saved)).backupStatus, "backed_up");
   success.mock.restore();
 });
+await test("settings encrypt R2 secrets and API keys are one-way", async () => {
+  const settings = await import("../lib/settings");
+  await settings.saveR2Config({ endpoint: "https://r2.example.com", accessKeyId: "AK", secretAccessKey: "super-secret", bucket: "bucket", prefix: "backup" });
+  const stored = await db.execute("select value from settings where key = 'r2'");
+  assert.equal(String(stored.rows[0].value).includes("super-secret"), false);
+  assert.equal((await settings.getR2Config())?.secretAccessKey, "super-secret");
+  const key = await settings.rotateApiKey("custom-key-1234567890");
+  assert.equal(key, "custom-key-1234567890");
+  assert.equal(await settings.verifyApiKey("custom-key-1234567890"), true);
+  assert.equal(await settings.verifyApiKey("wrong-key"), false);
+  assert.equal((await settings.getApiKeyView()).hint, "custom…");
+});
+await test("public hosts API requires key and returns timestamps", async () => {
+  const publicApi = await import("../app/api/public/hosts/route");
+  assert.equal((await publicApi.GET(new Request("https://example.test/api/public/hosts?key=wrong"))).status, 401);
+  const response = await publicApi.GET(new Request("https://example.test/api/public/hosts?key=custom-key-1234567890"));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("x-hosts-version"), String((await repo.getBranch("main"))!.version));
+  assert.ok(response.headers.get("x-hosts-updated-at"));
+  assert.ok(response.headers.get("x-hosts-server-time"));
+  assert.match(await response.text(), /127\.0\.0\.1/);
+});
+await test("scheduled sync honours enabled, start time and interval", async () => {
+  const settings = await import("../lib/settings");
+  const sync = await import("../lib/sync");
+  await settings.saveSchedule({ enabled: false, startAt: new Date().toISOString(), intervalHours: 1 });
+  assert.equal((await sync.runScheduledSync()).skipped, "disabled");
+  await settings.saveSchedule({ enabled: true, startAt: new Date(Date.now() + 86_400_000).toISOString(), intervalHours: 1 });
+  assert.equal((await sync.runScheduledSync()).skipped, "not-started");
+  await settings.saveSchedule({ enabled: true, startAt: new Date(Date.now() - 1_000).toISOString(), intervalHours: 1 });
+  const { S3Client } = await import("@aws-sdk/client-s3");
+  const mocked = mock.method(S3Client.prototype, "send", async () => ({}));
+  const first = await sync.runScheduledSync();
+  assert.equal(first.ok, true);
+  assert.match(first.key || "", /\/snapshots\/main\//);
+  assert.equal((await sync.runScheduledSync()).skipped, "not-due");
+  mocked.mock.restore();
+});
 await db.close();
