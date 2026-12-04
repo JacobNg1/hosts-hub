@@ -43,7 +43,7 @@ OAuth 回调地址：`https://你的域名/api/auth/github/callback`。本地测
 
 ## 权限和 API
 
-完整接口说明见 [docs/api.md](docs/api.md)。
+完整接口说明见 [docs/api.md](docs/api.md)，部署与推送说明见 [docs/deploy.md](docs/deploy.md)。
 
 网页通过 GitHub 登录后管理。设备在页面创建独立的随机令牌，只显示一次；数据库仅保存 SHA-256 摘要。默认设备只读，可选择读写权限和有效期，撤销后立即失效。设备令牌没有管理分支和令牌的权限。
 
