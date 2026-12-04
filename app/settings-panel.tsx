@@ -1,17 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { Schedule } from "@/lib/types";
 
 type R2View = { endpoint: string; accessKeyId: string; bucket: string; prefix: string; secretSet: boolean; source: "database" | "environment" };
-type Schedule = { enabled: boolean; startAt: string; intervalHours: number; lastRunAt: string | null };
 type ApiKeyView = { configured: boolean; hint: string | null; createdAt: string | null };
 
-const intervals = [0.5, 1, 2, 4, 6, 12];
-const localInput = (iso: string) => {
-  const date = new Date(iso);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
+const intervals = [0, 0.5, 1, 2, 4, 6, 12];
+const dayLabels = ["日", "一", "二", "三", "四", "五", "六"];
+const allDays = [0, 1, 2, 3, 4, 5, 6];
 
 async function request(path: string, options?: RequestInit) {
   const response = await fetch(path, { cache: "no-store", ...options });
@@ -24,7 +21,7 @@ const jsonRequest = (method: string, body: unknown): RequestInit => ({ method, h
 export default function SettingsPanel() {
   const [r2, setR2] = useState({ endpoint: "", accessKeyId: "", secretAccessKey: "", bucket: "", prefix: "hosts-hub" });
   const [r2View, setR2View] = useState<R2View | null>(null);
-  const [schedule, setSchedule] = useState<Schedule>({ enabled: false, startAt: localInput(new Date().toISOString()), intervalHours: 1, lastRunAt: null });
+  const [schedule, setSchedule] = useState<Schedule>({ enabled: false, days: allDays, startTime: "00:00", endTime: "23:59", intervalHours: 0, timezone: "Asia/Shanghai", lastRunAt: null });
   const [apiKey, setApiKey] = useState<ApiKeyView>({ configured: false, hint: null, createdAt: null });
   const [customKey, setCustomKey] = useState("");
   const [newKey, setNewKey] = useState("");
@@ -34,7 +31,7 @@ export default function SettingsPanel() {
   useEffect(() => {
     request("/api/settings").then((data) => {
       setR2View(data.r2);
-      setSchedule({ enabled: data.schedule.enabled, startAt: localInput(data.schedule.startAt), intervalHours: data.schedule.intervalHours, lastRunAt: data.schedule.lastRunAt });
+      setSchedule(data.schedule);
       setApiKey(data.apiKey);
       if (data.r2) setR2({ endpoint: data.r2.endpoint, accessKeyId: data.r2.accessKeyId, secretAccessKey: "", bucket: data.r2.bucket, prefix: data.r2.prefix });
     }).catch((error) => setStatus(error instanceof Error ? error.message : "设置读取失败"));
@@ -56,9 +53,9 @@ export default function SettingsPanel() {
   });
 
   const saveSchedule = () => run(async () => {
-    const data = await request("/api/settings", jsonRequest("PUT", { schedule: { enabled: schedule.enabled, startAt: new Date(schedule.startAt).toISOString(), intervalHours: schedule.intervalHours } }));
-    setSchedule({ ...data.schedule, startAt: localInput(data.schedule.startAt) });
-    setStatus("同步周期已保存。");
+    const data = await request("/api/settings", jsonRequest("PUT", { schedule: { enabled: schedule.enabled, days: schedule.days, startTime: schedule.startTime, endTime: schedule.endTime, intervalHours: schedule.intervalHours, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } }));
+    setSchedule(data.schedule);
+    setStatus("备份时间已保存。");
   });
 
   const rotate = () => run(async () => {
@@ -73,6 +70,12 @@ export default function SettingsPanel() {
     setStatus(data.ok ? `已同步 · ${new Date(data.at).toLocaleString()}` : `已跳过：${data.skipped}`);
   });
 
+  const toggleDay = (day: number) => setSchedule((current) => ({
+    ...current,
+    days: current.days.includes(day) ? current.days.filter((item) => item !== day) : [...current.days, day].sort((a, b) => a - b),
+  }));
+  const everyDay = schedule.days.length === 7;
+
   return <div className="panel history">
     <div className="panel-head"><h3>R2 与定时同步</h3><span>{r2View ? (r2View.source === "database" ? "网页配置" : "环境变量") : "R2 未配置"}</span></div>
     <div className="token-form">
@@ -84,14 +87,18 @@ export default function SettingsPanel() {
       <button className="button" disabled={busy} onClick={() => void saveR2()}>保存 R2 配置</button>
     </div>
 
-    <div className="panel-head" style={{ marginTop: 22 }}><h3>同步周期</h3><span>{schedule.lastRunAt ? `上次同步 ${new Date(schedule.lastRunAt).toLocaleString()}` : "尚未同步"}</span></div>
+    <div className="panel-head" style={{ marginTop: 22 }}><h3>备份时间</h3><span>{schedule.lastRunAt ? `上次同步 ${new Date(schedule.lastRunAt).toLocaleString()}` : "尚未同步"}</span></div>
     <div className="token-form">
-      <label className="history-row"><span>启用定时备份到 R2</span><input type="checkbox" checked={schedule.enabled} onChange={(event) => setSchedule({ ...schedule, enabled: event.target.checked })}/></label>
-      <input aria-label="开始时间" type="datetime-local" value={schedule.startAt} onChange={(event) => setSchedule({ ...schedule, startAt: event.target.value })}/>
-      <select aria-label="同步间隔" value={schedule.intervalHours} onChange={(event) => setSchedule({ ...schedule, intervalHours: Number(event.target.value) })}>
-        {intervals.map((hours) => <option key={hours} value={hours}>每 {hours} 小时</option>)}
-      </select>
-      <button className="button" disabled={busy} onClick={() => void saveSchedule()}>保存周期</button>
+      <label className="history-row"><span>备份方式</span><select value={schedule.enabled ? "on" : "off"} onChange={(event) => setSchedule({ ...schedule, enabled: event.target.value === "on" })}><option value="off">不自动备份</option><option value="on">定时自动备份</option></select></label>
+      <label className="history-row"><span>执行日</span><span className="muted">{everyDay ? "每天" : schedule.days.length ? schedule.days.map((day) => `周${dayLabels[day]}`).join(" ") : "未选择"}</span></label>
+      <div className="day-picker">
+        <button type="button" className={everyDay ? "active" : ""} onClick={() => setSchedule({ ...schedule, days: everyDay ? [] : allDays })}>每天</button>
+        {dayLabels.map((label, day) => <button type="button" key={day} className={schedule.days.includes(day) ? "active" : ""} onClick={() => toggleDay(day)}>{label}</button>)}
+      </div>
+      <label className="history-row"><span>当日首次备份时间</span><input aria-label="当日首次备份时间" type="time" value={schedule.startTime} onChange={(event) => setSchedule({ ...schedule, startTime: event.target.value })}/></label>
+      <label className="history-row"><span>重复频率</span><select aria-label="重复频率" value={schedule.intervalHours} onChange={(event) => setSchedule({ ...schedule, intervalHours: Number(event.target.value) })}>{intervals.map((hours) => <option key={hours} value={hours}>{hours === 0 ? "不重复" : `每 ${hours} 小时`}</option>)}</select></label>
+      <label className="history-row"><span>当日备份结束时间</span><input aria-label="当日备份结束时间" type="time" value={schedule.endTime} onChange={(event) => setSchedule({ ...schedule, endTime: event.target.value })}/></label>
+      <button className="button" disabled={busy} onClick={() => void saveSchedule()}>保存备份时间</button>
       <button className="button" disabled={busy} onClick={() => void syncNow()}>立即同步一次</button>
     </div>
 

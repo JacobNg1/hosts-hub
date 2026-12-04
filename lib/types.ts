@@ -15,6 +15,16 @@ export type Branch = {
   updatedAt: string;
 };
 
+export type Schedule = {
+  enabled: boolean;
+  days: number[];
+  startTime: string;
+  endTime: string;
+  intervalHours: number;
+  timezone: string;
+  lastRunAt: string | null;
+};
+
 export type Revision = {
   id: string;
   branchName: string;

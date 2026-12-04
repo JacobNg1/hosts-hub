@@ -126,20 +126,28 @@ await test("public hosts API requires key and returns timestamps", async () => {
   assert.ok(response.headers.get("x-hosts-server-time"));
   assert.match(await response.text(), /127\.0\.0\.1/);
 });
-await test("scheduled sync honours enabled, start time and interval", async () => {
+await test("scheduled sync honours window, weekdays and interval", async () => {
   const settings = await import("../lib/settings");
   const sync = await import("../lib/sync");
-  await settings.saveSchedule({ enabled: false, startAt: new Date().toISOString(), intervalHours: 1 });
+  const scheduleModule = await import("../lib/schedule");
+  const allDays = [0, 1, 2, 3, 4, 5, 6];
+  await settings.saveSchedule({ enabled: false, days: allDays, startTime: "00:00", endTime: "23:59", intervalHours: 0, timezone: "UTC" });
   assert.equal((await sync.runScheduledSync()).skipped, "disabled");
-  await settings.saveSchedule({ enabled: true, startAt: new Date(Date.now() + 86_400_000).toISOString(), intervalHours: 1 });
-  assert.equal((await sync.runScheduledSync()).skipped, "not-started");
-  await settings.saveSchedule({ enabled: true, startAt: new Date(Date.now() - 1_000).toISOString(), intervalHours: 1 });
+  const now = Date.UTC(2026, 11, 4, 12, 0);
+  const base = { enabled: true, days: [5], startTime: "00:00", endTime: "23:59", intervalHours: 0, timezone: "UTC", lastRunAt: null };
+  assert.equal(scheduleModule.syncDue(base, now).due, true);
+  assert.equal(scheduleModule.syncDue({ ...base, days: [1] }, now).reason, "not-scheduled-day");
+  assert.equal(scheduleModule.syncDue({ ...base, startTime: "13:00" }, now).reason, "before-window");
+  assert.equal(scheduleModule.syncDue({ ...base, startTime: "00:00", endTime: "11:00" }, now).reason, "after-window");
+  assert.equal(scheduleModule.syncDue({ ...base, lastRunAt: new Date(now).toISOString() }, now).reason, "already-ran");
+  assert.equal(scheduleModule.syncDue({ ...base, intervalHours: 1 }, Date.UTC(2026, 11, 4, 12, 30)).slot, Date.UTC(2026, 11, 4, 12, 0));
+  await settings.saveSchedule({ enabled: true, days: allDays, startTime: "00:00", endTime: "23:59", intervalHours: 0, timezone: "UTC" });
   const { S3Client } = await import("@aws-sdk/client-s3");
   const mocked = mock.method(S3Client.prototype, "send", async () => ({}));
   const first = await sync.runScheduledSync();
   assert.equal(first.ok, true);
   assert.match(first.key || "", /\/snapshots\/main\//);
-  assert.equal((await sync.runScheduledSync()).skipped, "not-due");
+  assert.equal((await sync.runScheduledSync()).skipped, "already-ran");
   mocked.mock.restore();
 });
 await db.close();

@@ -1,16 +1,15 @@
 import { backupSnapshot } from "./r2";
 import { getBranch } from "./repository";
+import { syncDue } from "./schedule";
 import { getSchedule, markSyncRun } from "./settings";
 
 export type SyncResult = { ok: boolean; skipped?: string; key?: string | null; at?: string };
 
 export async function runScheduledSync(force = false): Promise<SyncResult> {
   const schedule = await getSchedule();
-  const now = Date.now();
   if (!force) {
-    if (!schedule.enabled) return { ok: false, skipped: "disabled" };
-    if (Date.parse(schedule.startAt) > now) return { ok: false, skipped: "not-started" };
-    if (schedule.lastRunAt && now - Date.parse(schedule.lastRunAt) < schedule.intervalHours * 3600_000) return { ok: false, skipped: "not-due" };
+    const check = syncDue(schedule);
+    if (!check.due) return { ok: false, skipped: check.reason };
   }
   const branch = await getBranch("main");
   if (!branch) throw new Response("main 分支不存在", { status: 404 });
