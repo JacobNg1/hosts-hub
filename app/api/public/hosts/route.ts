@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     const etag = `"${branch.name}-${branch.version}-${platform}"`;
     // 只有 key 放在查询串里时才能交给 CDN 缓存：查询串属于缓存键，而 Authorization 头不会区分缓存。
     const cacheControl = queryKey
-      ? "public, max-age=0, s-maxage=60, stale-while-revalidate=86400"
+      ? "public, max-age=0, s-maxage=30"
       : "no-store";
     const headers = {
       "Content-Type": "text/plain; charset=utf-8",

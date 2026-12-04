@@ -354,7 +354,7 @@ GET /api/public/hosts?key=hk_xxx&branch=main&platform=linux
 
 条件请求：带 `If-None-Match`（匹配 ETag）或 `If-Modified-Since`（内容未变化）时返回 `304`，不返回正文。
 
-缓存：key 通过 `?key=` 传递时，响应为 `Cache-Control: public, max-age=0, s-maxage=60, stale-while-revalidate=86400`，Vercel 边缘节点会缓存 60 秒，修改分支后最多约 1 分钟生效。key 通过 `Authorization` 头传递时不缓存（`no-store`）。
+缓存：key 通过 `?key=` 传递时，响应为 `Cache-Control: public, max-age=0, s-maxage=30`，Vercel 边缘节点缓存 30 秒，修改分支后最多约 30 秒生效；缓存过期后回源一次（东京区域，约 150ms）。key 通过 `Authorization` 头传递时不缓存（`no-store`）。
 
 ```bash
 KEY=hk_xxx

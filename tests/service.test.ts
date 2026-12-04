@@ -166,6 +166,12 @@ await test("hosts API exposes the last modified time and public API answers 304"
   const fresh = await publicApi.GET(new Request("https://example.test/api/public/hosts?key=custom-key-1234567890"));
   assert.equal(fresh.status, 200);
   assert.equal(fresh.headers.get("x-hosts-branch"), "main");
+  assert.match(fresh.headers.get("cache-control") || "", /s-maxage=30/);
+  assert.equal(fresh.headers.get("etag"), `"main-${branch.version}-linux"`);
+  assert.equal((await publicApi.GET(new Request("https://example.test/api/public/hosts?key=custom-key-1234567890", { headers: { "If-None-Match": fresh.headers.get("etag")! } }))).status, 304);
+  const headerAuth = await publicApi.GET(new Request("https://example.test/api/public/hosts", { headers: { Authorization: "Bearer custom-key-1234567890" } }));
+  assert.equal(headerAuth.status, 200);
+  assert.equal(headerAuth.headers.get("cache-control"), "no-store");
 
   const notModified = await publicApi.GET(new Request("https://example.test/api/public/hosts?key=custom-key-1234567890", { headers: { "If-Modified-Since": fresh.headers.get("last-modified")! } }));
   assert.equal(notModified.status, 304);
