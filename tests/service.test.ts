@@ -183,6 +183,9 @@ await test("Windows script pulls the selected branch and applies it", async () =
   assert.match(script, /mklink/);
   assert.match(script, /ipconfig \/flushdns/);
   assert.match(script, /If-Modified-Since/);
+  assert.match(script, /goto :fail/);
+  assert.equal(script.includes("call :fail"), false);
+  assert.match(script, /echo   接口: "%apiUrl%"/);
   assert.equal(script.includes("\r\n"), true);
   assert.equal(/r2|cloudflare|upload/i.test(script), false);
   assert.notEqual(script.charCodeAt(0), 0xfeff);
