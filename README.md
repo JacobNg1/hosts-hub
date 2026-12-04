@@ -43,6 +43,8 @@ OAuth 回调地址：`https://你的域名/api/auth/github/callback`。本地测
 
 ## 权限和 API
 
+完整接口说明见 [docs/api.md](docs/api.md)。
+
 网页通过 GitHub 登录后管理。设备在页面创建独立的随机令牌，只显示一次；数据库仅保存 SHA-256 摘要。默认设备只读，可选择读写权限和有效期，撤销后立即失效。设备令牌没有管理分支和令牌的权限。
 
 所有 hosts 数据接口都需要会话或 `Authorization: Bearer hh_...`。令牌放 Header，不放 URL；不要使用 GitHub/Vercel 账户令牌代替设备令牌。下载返回 `Cache-Control: no-store`。
