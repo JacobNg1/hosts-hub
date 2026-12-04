@@ -2,7 +2,7 @@
 
 生产地址：`https://hosts.g-tech.cc.cd`
 
-所有响应默认 `Cache-Control: no-store`。时间字段统一为 ISO 8601 UTC 字符串（如 `2026-12-03T20:34:47.823Z`）。
+所有响应默认 `Cache-Control: no-store`，唯一例外是 `/api/public/hosts`（key 放在查询串时允许 CDN 缓存 60 秒，见下文）。时间字段统一为 ISO 8601 UTC 字符串（如 `2026-12-03T20:34:47.823Z`）。
 
 ## 认证方式
 
@@ -350,8 +350,11 @@ GET /api/public/hosts?key=hk_xxx&branch=main&platform=linux
 | `X-Hosts-Updated-At` | 最后修改时间（ISO 8601） |
 | `X-Hosts-Server-Time` | 服务器当前时间 |
 | `Last-Modified` | HTTP 标准时间，可用于条件请求 |
+| `ETag` | 内容指纹，可用于条件请求 |
 
-条件请求：带 `If-Modified-Since` 且内容未变化时返回 `304`，不返回正文。
+条件请求：带 `If-None-Match`（匹配 ETag）或 `If-Modified-Since`（内容未变化）时返回 `304`，不返回正文。
+
+缓存：key 通过 `?key=` 传递时，响应为 `Cache-Control: public, max-age=0, s-maxage=60, stale-while-revalidate=86400`，Vercel 边缘节点会缓存 60 秒，修改分支后最多约 1 分钟生效。key 通过 `Authorization` 头传递时不缓存（`no-store`）。
 
 ```bash
 KEY=hk_xxx
