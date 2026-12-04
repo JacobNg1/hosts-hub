@@ -185,7 +185,11 @@ await test("Windows script pulls the selected branch and applies it", async () =
   const { buildApplyScript } = await import("../lib/windows-script");
   const script = buildApplyScript({ origin: "https://hosts.example.com", branch: "lab" });
   assert.match(script, /set "branch=lab"/);
-  assert.match(script, /https:\/\/hosts\.example\.com\/api\/public\/hosts\?branch=lab&platform=windows/);
+  assert.match(script, /https:\/\/hosts\.example\.com\/api\/public\/hosts/);
+  assert.match(script, /curl\.exe/);
+  assert.match(script, /-z "%sourceFile%"/);
+  assert.match(script, /--data-urlencode "key=%key%"/);
+  assert.match(script, /--data-urlencode "branch=%branch%"/);
   assert.match(script, /mklink/);
   assert.match(script, /ipconfig \/flushdns/);
   assert.match(script, /If-Modified-Since/);

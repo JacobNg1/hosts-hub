@@ -383,7 +383,7 @@ GET /api/export/windows?branch=main
 需要会话或设备令牌，返回 `apply-hosts.bat`：
 
 1. 首次运行提示输入公开读取 key（`hk_...`），保存在同目录 `hosts-hub-key.txt`
-2. 从 `/api/public/hosts` 拉取指定分支，带 `If-Modified-Since`
+2. 优先用系统自带 `curl.exe` 拉取（无 curl 时回退 PowerShell），key 走 `?key=`，可命中 30 秒边缘缓存，带 `If-Modified-Since`
 3. 保存到同目录 `<分支>\hosts`
 4. 用 `mklink` 把系统 hosts 指向该文件，原文件备份为 `hosts.bak`
 5. `ipconfig /flushdns`

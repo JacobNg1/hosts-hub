@@ -47,7 +47,7 @@ OAuth 回调地址：`https://你的域名/api/auth/github/callback`。本地测
 
 网页通过 GitHub 登录后管理。设备在页面创建独立的随机令牌，只显示一次；数据库仅保存 SHA-256 摘要。默认设备只读，可选择读写权限和有效期，撤销后立即失效。设备令牌没有管理分支和令牌的权限。
 
-所有 hosts 数据接口都需要会话或 `Authorization: Bearer hh_...`。令牌放 Header，不放 URL；不要使用 GitHub/Vercel 账户令牌代替设备令牌。下载返回 `Cache-Control: no-store`。
+所有 hosts 数据接口都需要会话或 `Authorization: Bearer hh_...`。设备令牌放 Header，不放 URL；不要使用 GitHub/Vercel 账户令牌代替设备令牌。下载返回 `Cache-Control: no-store`。公开读取接口的 `hk_...` 是只读 key，可以放在 `?key=`，脚本用它来命中边缘缓存。
 
 ```text
 GET    /api/hosts?branch=main&platform=linux      下载已保存的文本
@@ -82,6 +82,7 @@ GET    /api/health                              仅返回是否连通，无私�
 `/api/export/windows` 生成的 `apply-hosts.bat` 放在任意固定目录运行即可：
 
 - 脚本从本站 `/api/public/hosts` 拉取指定分支，默认分支写在脚本里，也可 `apply-hosts.bat lab` 覆盖
+- 优先用系统自带 `curl.exe` 拉取，没有时回退 PowerShell；key 通过查询串传递，可命中 30 秒边缘缓存
 - 首次运行提示输入公开读取 API Key，保存在同目录 `hosts-hub-key.txt`，之后不再询问
 - 没有 key、key 无效、网络失败或内容异常时立即退出，不创建目录、不改动系统 hosts
 - hosts 保存到同目录 `<分支>\hosts`，并把系统 `hosts` 软链接指向它；无管理员权限时退化为复制
