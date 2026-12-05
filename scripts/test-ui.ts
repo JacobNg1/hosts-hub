@@ -33,6 +33,8 @@ try {
       if (request.method() === "POST") { tokens = [{ id: "test-device", label: "laptop", scopes: ["read"], expiresAt: null }]; body = { token: "hh_test_one_time_token" }; }
       else body = { tokens };
     } else if (path.startsWith("/api/device-tokens/")) { tokens = []; body = { ok: true }; }
+    else if (path === "/api/settings") body = { r2: null, schedule: { enabled: false, days: [0, 1, 2, 3, 4, 5, 6], startTime: "00:00", endTime: "23:59", intervalHours: 0, timezone: "Asia/Shanghai", lastRunAt: null }, apiKey: { configured: false, hint: null, createdAt: null } };
+    else if (path === "/api/sync") body = { ok: true, at: new Date().toISOString() };
     else throw new Error(`Unexpected API: ${path}`);
     await route.fulfill({ json: body });
   });
