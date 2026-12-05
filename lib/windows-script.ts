@@ -37,6 +37,28 @@ export function buildApplyScript(options: { origin: string; branch: string }): s
 
   const bomCheck = "$b = Get-Content -LiteralPath '%sourceFile%' -Encoding Byte -TotalCount 4; if ($b[0] -eq 0xef -and $b[1] -eq 0xbb -and $b[2] -eq 0xbf) { exit 1 }; if ($b[0] -eq 0xff -and $b[1] -eq 0xfe) { exit 1 }; if ($b[0] -eq 0xfe -and $b[1] -eq 0xff) { exit 1 }; exit 0";
 
+  // 首次运行时生成一个可双击的刷新脚本，放在 main 目录同一级（即本脚本所在目录）。
+  // 内容以 base64 内嵌，避免批处理 echo 与中文编码问题。
+  const refreshScript = [
+    "@echo off",
+    "chcp 65001 >nul",
+    "setlocal",
+    "",
+    "rem 双击刷新 DNS 缓存，由 apply-hosts.bat 首次运行时生成。",
+    "echo 正在刷新 DNS 缓存...",
+    "ipconfig /flushdns >nul",
+    "if errorlevel 1 goto :refresh_fail",
+    "echo DNS 缓存已刷新。",
+    'powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show(\'DNS 缓存已刷新。\', \'Hosts Hub\', \'OK\', \'Information\')" >nul',
+    "exit /b 0",
+    "",
+    ":refresh_fail",
+    "echo 刷新失败，请右键以管理员身份运行。",
+    'powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show(\'刷新失败，请右键以管理员身份运行。\', \'Hosts Hub\', \'OK\', \'Error\')" >nul',
+    "exit /b 0",
+  ].join("\r\n") + "\r\n";
+  const refreshPayload = Buffer.from(refreshScript, "utf8").toString("base64");
+
   const lines = [
     "@echo off",
     "chcp 65001 >nul",
@@ -64,6 +86,17 @@ export function buildApplyScript(options: { origin: string; branch: string }): s
     'echo   接口: "%apiUrl%"',
     "echo   本地: %sourceFile%",
     "echo.",
+    "",
+    "rem ===== 0. 首次运行生成刷新缓存脚本（与 main 目录同级）=====",
+    'set "refreshFile=%baseDir%refresh-hosts-cache.bat"',
+    'if not exist "%refreshFile%" (',
+    `    powershell -NoProfile -Command "[IO.File]::WriteAllBytes('%refreshFile%', [Convert]::FromBase64String('${refreshPayload}'))"`,
+    "    if errorlevel 1 (",
+    "        echo 生成刷新脚本失败，可稍后重新运行本脚本。",
+    "    ) else (",
+    "        echo 已生成 refresh-hosts-cache.bat，双击即可刷新 DNS 缓存。",
+    "    )",
+    ")",
     "",
     "rem ===== 1. 准备 API Key（缺失则直接退出，不做任何修改）=====",
     'if not exist "%keyFile%" (',

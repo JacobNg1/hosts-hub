@@ -198,8 +198,15 @@ await test("Windows script pulls the selected branch and applies it", async () =
   assert.equal(script.includes("goto :fail"), false);
   assert.equal(script.includes("enabledelayedexpansion"), false);
   assert.match(script, /echo   接口: "%apiUrl%"/);
+  assert.match(script, /set "refreshFile=%baseDir%refresh-hosts-cache\.bat"/);
+  assert.match(script, /if not exist "%refreshFile%"/);
+  assert.match(script, /FromBase64String\('([^']+)'\)/);
+  const payload = script.match(/FromBase64String\('([^']+)'\)/)?.[1] || "";
+  const refreshScript = Buffer.from(payload, "base64").toString("utf8");
+  assert.match(refreshScript, /ipconfig \/flushdns/);
+  assert.match(refreshScript, /chcp 65001/);
   assert.equal(script.includes("\r\n"), true);
-  assert.equal(/r2|cloudflare|upload/i.test(script), false);
+  assert.equal(/r2|cloudflare|upload/i.test(script.replace(payload, "")), false);
   assert.notEqual(script.charCodeAt(0), 0xfeff);
 
   const token = await auth.createDeviceToken("script-reader", ["read"], null);

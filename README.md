@@ -84,6 +84,7 @@ GET    /api/health                              仅返回是否连通，无私�
 - 脚本从本站 `/api/public/hosts` 拉取指定分支，默认分支写在脚本里，也可 `apply-hosts.bat lab` 覆盖
 - 优先用系统自带 `curl.exe` 拉取，没有时回退 PowerShell；key 通过查询串传递，可命中 30 秒边缘缓存
 - 首次运行提示输入公开读取 API Key，保存在同目录 `hosts-hub-key.txt`，之后不再询问
+- 首次运行还会在同目录（与 `<分支>` 目录同级）生成 `refresh-hosts-cache.bat`，双击即可执行 `ipconfig /flushdns` 刷新 hosts 缓存
 - 没有 key、key 无效、网络失败或内容异常时立即退出，不创建目录、不改动系统 hosts
 - hosts 保存到同目录 `<分支>\hosts`，并把系统 `hosts` 软链接指向它；无管理员权限时退化为复制
 - 首次替换前把原文件备份为 `hosts.bak`，最后自动 `ipconfig /flushdns`
