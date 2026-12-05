@@ -53,6 +53,7 @@ try {
   page.on("dialog", (dialog) => dialog.accept());
   await page.locator('input[type="file"]').setInputFiles({ name: "hosts", mimeType: "text/plain", buffer: Buffer.from("10.0.0.2 nas") });
   // The upload may ask about unsaved edits; use the editor for the remaining checks.
+  await page.getByRole("tab", { name: "设备权限" }).click();
   await page.getByLabel("设备名称").fill("laptop"); await page.getByRole("button", { name: "创建设备令牌" }).click();
   await page.getByText("hh_test_one_time_token").waitFor();
   await page.getByRole("button", { name: "我已保存，隐藏令牌" }).click(); assert.equal(await page.getByText("hh_test_one_time_token").count(), 0);
