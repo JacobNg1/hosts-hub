@@ -78,34 +78,36 @@ export default function SettingsPanel() {
 
   return <div className="panel history">
     <div className="panel-head"><h3>R2 与定时同步</h3><span>{r2View ? (r2View.source === "database" ? "网页配置" : "环境变量") : "R2 未配置"}</span></div>
-    <div className="token-form">
-      <input aria-label="R2 Endpoint" placeholder="R2 Endpoint，如 https://<账户ID>.r2.cloudflarestorage.com" value={r2.endpoint} onChange={(event) => setR2({ ...r2, endpoint: event.target.value })}/>
-      <input aria-label="Access Key ID" placeholder="Access Key ID" value={r2.accessKeyId} onChange={(event) => setR2({ ...r2, accessKeyId: event.target.value })}/>
-      <input aria-label="Secret Access Key" type="password" placeholder={r2View?.secretSet ? "Secret 已保存，留空不修改" : "Secret Access Key"} value={r2.secretAccessKey} onChange={(event) => setR2({ ...r2, secretAccessKey: event.target.value })}/>
-      <input aria-label="Bucket" placeholder="Bucket" value={r2.bucket} onChange={(event) => setR2({ ...r2, bucket: event.target.value })}/>
-      <input aria-label="备份前缀" placeholder="备份前缀，默认 hosts-hub" value={r2.prefix} onChange={(event) => setR2({ ...r2, prefix: event.target.value })}/>
-      <button className="button" disabled={busy} onClick={() => void saveR2()}>保存 R2 配置</button>
+    <div className="field-grid">
+      <label className="field field-wide"><span>R2 Endpoint</span><input aria-label="R2 Endpoint" placeholder="https://<账户ID>.r2.cloudflarestorage.com" value={r2.endpoint} onChange={(event) => setR2({ ...r2, endpoint: event.target.value })}/></label>
+      <label className="field"><span>Access Key ID</span><input aria-label="Access Key ID" placeholder="Access Key ID" value={r2.accessKeyId} onChange={(event) => setR2({ ...r2, accessKeyId: event.target.value })}/></label>
+      <label className="field"><span>Secret Access Key</span><input aria-label="Secret Access Key" type="password" placeholder={r2View?.secretSet ? "已保存，留空不修改" : "Secret Access Key"} value={r2.secretAccessKey} onChange={(event) => setR2({ ...r2, secretAccessKey: event.target.value })}/></label>
+      <label className="field"><span>Bucket</span><input aria-label="Bucket" placeholder="Bucket" value={r2.bucket} onChange={(event) => setR2({ ...r2, bucket: event.target.value })}/></label>
+      <label className="field"><span>备份前缀</span><input aria-label="备份前缀" placeholder="默认 hosts-hub" value={r2.prefix} onChange={(event) => setR2({ ...r2, prefix: event.target.value })}/></label>
+      <div className="field field-actions"><button className="button" disabled={busy} onClick={() => void saveR2()}>保存 R2 配置</button></div>
     </div>
 
-    <div className="panel-head" style={{ marginTop: 22 }}><h3>备份时间</h3><span>{schedule.lastRunAt ? `上次同步 ${new Date(schedule.lastRunAt).toLocaleString()}` : "尚未同步"}</span></div>
-    <div className="token-form">
-      <label className="history-row"><span>备份方式</span><select value={schedule.enabled ? "on" : "off"} onChange={(event) => setSchedule({ ...schedule, enabled: event.target.value === "on" })}><option value="off">不自动备份</option><option value="on">定时自动备份</option></select></label>
-      <label className="history-row"><span>执行日</span><span className="muted">{everyDay ? "每天" : schedule.days.length ? schedule.days.map((day) => `周${dayLabels[day]}`).join(" ") : "未选择"}</span></label>
-      <div className="day-picker">
+    <div className="panel-head section-head"><h3>备份时间</h3><span>{schedule.lastRunAt ? `上次同步 ${new Date(schedule.lastRunAt).toLocaleString()}` : "尚未同步"}</span></div>
+    <div className="setting-list">
+      <label className="setting-row"><span>备份方式</span><select value={schedule.enabled ? "on" : "off"} onChange={(event) => setSchedule({ ...schedule, enabled: event.target.value === "on" })}><option value="off">不自动备份</option><option value="on">定时自动备份</option></select></label>
+      <div className="setting-row"><span>执行日</span><span className="muted">{everyDay ? "每天" : schedule.days.length ? schedule.days.map((day) => `周${dayLabels[day]}`).join(" ") : "未选择"}</span></div>
+      <div className={`day-picker ${everyDay ? "all" : ""}`}>
         <button type="button" className={everyDay ? "active" : ""} onClick={() => setSchedule({ ...schedule, days: everyDay ? [] : allDays })}>每天</button>
         {dayLabels.map((label, day) => <button type="button" key={day} className={schedule.days.includes(day) ? "active" : ""} onClick={() => toggleDay(day)}>{label}</button>)}
       </div>
-      <label className="history-row"><span>当日首次备份时间</span><input aria-label="当日首次备份时间" type="time" value={schedule.startTime} onChange={(event) => setSchedule({ ...schedule, startTime: event.target.value })}/></label>
-      <label className="history-row"><span>重复频率</span><select aria-label="重复频率" value={schedule.intervalHours} onChange={(event) => setSchedule({ ...schedule, intervalHours: Number(event.target.value) })}>{intervals.map((hours) => <option key={hours} value={hours}>{hours === 0 ? "不重复" : `每 ${hours} 小时`}</option>)}</select></label>
-      <label className="history-row"><span>当日备份结束时间</span><input aria-label="当日备份结束时间" type="time" value={schedule.endTime} onChange={(event) => setSchedule({ ...schedule, endTime: event.target.value })}/></label>
-      <button className="button" disabled={busy} onClick={() => void saveSchedule()}>保存备份时间</button>
-      <button className="button" disabled={busy} onClick={() => void syncNow()}>立即同步一次</button>
+      <label className="setting-row"><span>当日首次备份时间</span><input aria-label="当日首次备份时间" type="time" value={schedule.startTime} onChange={(event) => setSchedule({ ...schedule, startTime: event.target.value })}/></label>
+      <label className="setting-row"><span>重复频率</span><select aria-label="重复频率" value={schedule.intervalHours} onChange={(event) => setSchedule({ ...schedule, intervalHours: Number(event.target.value) })}>{intervals.map((hours) => <option key={hours} value={hours}>{hours === 0 ? "不重复" : `每 ${hours} 小时`}</option>)}</select></label>
+      <label className="setting-row"><span>当日备份结束时间</span><input aria-label="当日备份结束时间" type="time" value={schedule.endTime} onChange={(event) => setSchedule({ ...schedule, endTime: event.target.value })}/></label>
+      <div className="setting-actions">
+        <button className="button" disabled={busy} onClick={() => void saveSchedule()}>保存备份时间</button>
+        <button className="button" disabled={busy} onClick={() => void syncNow()}>立即同步一次</button>
+      </div>
     </div>
 
-    <div className="panel-head" style={{ marginTop: 22 }}><h3>公开读取 API</h3><span>{apiKey.configured ? `已配置 ${apiKey.hint}` : "未配置"}</span></div>
-    <div className="token-form">
-      <input aria-label="自定义 key" placeholder="自定义 key（留空自动生成）" value={customKey} onChange={(event) => setCustomKey(event.target.value)}/>
-      <button className="button" disabled={busy} onClick={() => void rotate()}>生成 / 更换 key</button>
+    <div className="panel-head section-head"><h3>公开读取 API</h3><span>{apiKey.configured ? `已配置 ${apiKey.hint}` : "未配置"}</span></div>
+    <div className="setting-list">
+      <label className="setting-row"><span>自定义 key</span><input aria-label="自定义 key" placeholder="留空自动生成" value={customKey} onChange={(event) => setCustomKey(event.target.value)}/></label>
+      <div className="setting-actions"><button className="button" disabled={busy} onClick={() => void rotate()}>生成 / 更换 key</button></div>
     </div>
     {newKey && <div className="token-result"><strong>请立即保存，关闭后不再显示</strong><code>{newKey}</code><button className="button" onClick={() => setNewKey("")}>我已保存，隐藏</button></div>}
     <p className="muted">读取地址：<code>/api/public/hosts?key=你的key</code>，可加 <code>&amp;platform=windows</code>。响应头返回版本、更新时间和服务器时间。</p>
