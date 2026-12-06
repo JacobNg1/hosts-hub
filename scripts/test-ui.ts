@@ -33,6 +33,8 @@ try {
       if (request.method() === "POST") { tokens = [{ id: "test-device", label: "laptop", scopes: ["read"], expiresAt: null }]; body = { token: "hh_test_one_time_token" }; }
       else body = { tokens };
     } else if (path.startsWith("/api/device-tokens/")) { tokens = []; body = { ok: true }; }
+    else if (path === "/api/settings") body = { r2: null, schedule: { enabled: false, days: [0, 1, 2, 3, 4, 5, 6], startTime: "00:00", endTime: "23:59", intervalHours: 0, timezone: "Asia/Shanghai", lastRunAt: null }, apiKey: { configured: false, hint: null, createdAt: null } };
+    else if (path === "/api/sync") body = { ok: true, at: new Date().toISOString() };
     else throw new Error(`Unexpected API: ${path}`);
     await route.fulfill({ json: body });
   });
@@ -51,6 +53,7 @@ try {
   page.on("dialog", (dialog) => dialog.accept());
   await page.locator('input[type="file"]').setInputFiles({ name: "hosts", mimeType: "text/plain", buffer: Buffer.from("10.0.0.2 nas") });
   // The upload may ask about unsaved edits; use the editor for the remaining checks.
+  await page.getByRole("tab", { name: "设备权限" }).click();
   await page.getByLabel("设备名称").fill("laptop"); await page.getByRole("button", { name: "创建设备令牌" }).click();
   await page.getByText("hh_test_one_time_token").waitFor();
   await page.getByRole("button", { name: "我已保存，隐藏令牌" }).click(); assert.equal(await page.getByText("hh_test_one_time_token").count(), 0);
