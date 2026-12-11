@@ -81,13 +81,14 @@ GET    /api/health                              仅返回是否连通，无私�
 
 `/api/export/windows` 生成的 `apply-hosts.bat` 放在任意固定目录运行即可：
 
-- 脚本从本站 `/api/public/hosts` 拉取指定分支，默认分支写在脚本里，也可 `apply-hosts.bat lab` 覆盖
+- 双击运行时自动请求 UAC 管理员权限；也可用 `apply-hosts.bat lab` 覆盖默认分支
 - 优先用系统自带 `curl.exe` 拉取，没有时回退 PowerShell；key 通过查询串传递，可命中 30 秒边缘缓存
 - 首次运行提示输入公开读取 API Key，保存在同目录 `hosts-hub-key.txt`，之后不再询问
-- 首次运行还会在同目录（与 `<分支>` 目录同级）生成 `refresh-hosts-cache.bat`，双击即可执行 `ipconfig /flushdns` 刷新 hosts 缓存
+- 首次运行还会在同目录（与 `<分支>` 目录同级）生成 `refresh-hosts-cache.bat`，双击即可提权并刷新 DNS 缓存
 - 没有 key、key 无效、网络失败或内容异常时立即退出，不创建目录、不改动系统 hosts
-- hosts 保存到同目录 `<分支>\hosts`，并把系统 `hosts` 软链接指向它；无管理员权限时退化为复制
-- 首次替换前把原文件备份为 `hosts.bak`，最后自动 `ipconfig /flushdns`
+- hosts 保存到同目录 `<分支>\hosts`，再复制为系统目录中的真实 `hosts` 文件；旧版软链接会被替换，避免 DNS 服务无权读取 OneDrive/用户目录中的链接目标
+- 首次替换前把原文件备份为 `hosts.bak`，随后刷新 DNS 缓存；`ipconfig /flushdns` 失败时回退 `Clear-DnsClientCache`
+- 最后校验系统文件内容并实际解析 hosts 中的名称；任一验证失败都不会提示应用成功
 - 请求带 `If-Modified-Since`，内容未变化时跳过下载
 - 脚本只访问本站，不接触 R2 或其他服务
 
