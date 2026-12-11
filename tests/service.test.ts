@@ -202,7 +202,12 @@ await test("Windows script pulls the selected branch and applies it", async () =
   assert.match(logFields, /Query HTTP.*\$env:queryCode.*Bearer HTTP.*\$env:bearerCode/);
   assert.doesNotMatch(logFields, /key|authorization|apiUrl|tmpFile/i);
   assert.match(script, /mklink/);
+  assert.match(script, /net session >nul 2>&1/);
+  assert.match(script, /Start-Process -FilePath \$env:ComSpec -Verb RunAs/);
+  assert.match(script, /icacls "%sourceFile%" \/grant "\*S-1-5-19:\(R\)"/);
+  assert.match(script, /icacls "%sourceFile%" \/grant "\*S-1-5-20:\(R\)"/);
   assert.match(script, /ipconfig \/flushdns/);
+  assert.match(script, /Clear-DnsClientCache/);
   assert.match(script, /If-Modified-Since/);
   assert.match(script, /Read-Host/);
   assert.equal(script.includes("set /p"), false);
